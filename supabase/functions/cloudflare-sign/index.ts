@@ -28,20 +28,22 @@ Deno.serve(async (request) => {
     .maybeSingle()
   if (assetError || !ownedAsset) return new Response('Ready media asset not found for this title', { status: 404 })
 
-  const rentalId = body.rental_id ? String(body.rental_id) : null
-  const checks = await Promise.all([
-    supabase.rpc('subscription_entitled', { p_profile: user.id }),
-    supabase.rpc('purchase_entitled', { p_profile: user.id, p_title: titleId }),
-    rentalId
-      ? supabase.rpc('rent_entitled', { p_profile: user.id, p_title: titleId, p_rental: rentalId })
-      : Promise.resolve({ data: false, error: null }),
-  ])
-  if (checks.some(result => result.error)) {
-    console.error('Playback entitlement check failed', { userId: user.id, titleId })
-    return new Response('Unable to verify playback entitlement', { status: 503 })
-  }
-  if (!checks.some(result => result.data === true)) {
-    return new Response(JSON.stringify({ error: 'A verified subscription, purchase or rental is required' }), { status: 403, headers: { 'content-type': 'application/json' } })
+  if (Deno.env.get('YOFLIX_FREE_PLAYBACK') !== 'true') {
+    const rentalId = body.rental_id ? String(body.rental_id) : null
+    const checks = await Promise.all([
+      supabase.rpc('subscription_entitled', { p_profile: user.id }),
+      supabase.rpc('purchase_entitled', { p_profile: user.id, p_title: titleId }),
+      rentalId
+        ? supabase.rpc('rent_entitled', { p_profile: user.id, p_title: titleId, p_rental: rentalId })
+        : Promise.resolve({ data: false, error: null }),
+    ])
+    if (checks.some(result => result.error)) {
+      console.error('Playback entitlement check failed', { userId: user.id, titleId })
+      return new Response('Unable to verify playback entitlement', { status: 503 })
+    }
+    if (!checks.some(result => result.data === true)) {
+      return new Response(JSON.stringify({ error: 'A verified subscription, purchase or rental is required' }), { status: 403, headers: { 'content-type': 'application/json' } })
+    }
   }
 
   if (ownedAsset.provider === 'supabase_storage') {

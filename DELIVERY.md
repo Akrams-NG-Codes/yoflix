@@ -15,6 +15,7 @@ YOFLIX is deployed at [yoflix-lemon.vercel.app](https://yoflix-lemon.vercel.app/
 - Supabase Auth Site URL and production redirect URLs are configured for `https://yoflix-lemon.vercel.app`.
 - The verified `plusmycode@gmail.com` account has the `admin` role. Admin content management is at `/admin`.
 - Admin upload flow supports draft metadata, artwork upload, private Supabase video uploads (MP4/WebM, max 50 MiB), and server-checked publishing. Verified content partners can submit owner-scoped pending titles with artwork and video. Supabase Storage does not transcode video or create adaptive HLS renditions; video storage and egress remain subject to the project's plan and quotas.
+- Playback is temporarily free for authenticated users while payment checkout is unconfigured; the `YOFLIX_FREE_PLAYBACK` Edge Function setting enables this mode. Turn it off when payment entitlements are ready.
 
 ## Verified checks
 

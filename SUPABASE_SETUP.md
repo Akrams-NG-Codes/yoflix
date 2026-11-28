@@ -11,6 +11,7 @@ Project reference: `ljiajddjqhpffjgvvzsz`
 - The verified `plusmycode@gmail.com` user has the `admin` role. Sign in and open `/admin` to manage content.
 - Vercel Production has `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` configured for this project. The anon key is public; it is not an administrative credential.
 - There are currently no titles in the production catalogue.
+- Published content is temporarily free for signed-in users while payment checkout is unavailable. `YOFLIX_FREE_PLAYBACK=true` enables this mode; remove or set it to `false` after configuring and testing payment entitlements.
 
 ## Google OAuth
 
@@ -60,4 +61,4 @@ Do not use the CLI `--yes` flag casually against production; review migrations a
 
 ## Production acceptance still required
 
-Configure Google OAuth and selected media/payment vendors, then test account registration/confirmation/recovery, Google sign-in, admin upload/publish, RLS with a non-admin account, playback, payment webhooks, account export/deletion, backups/restores, monitoring, accessibility, browser compatibility, security, and load behavior against the real production services.
+Configure Google OAuth and payment vendors, then test account registration/confirmation/recovery, Google sign-in, admin upload/publish, RLS with a non-admin account, free signed-in playback, payment webhooks, account export/deletion, backups/restores, monitoring, accessibility, browser compatibility, security, and load behavior against the real production services. Disable `YOFLIX_FREE_PLAYBACK` when paid entitlements are enabled.
