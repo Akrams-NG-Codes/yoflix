@@ -10,7 +10,7 @@ max_rows = 1000
 [db]
 port = 54322
 shadow_port = 54320
-major_version = 15
+major_version = 17
 
 [studio]
 enabled = true
@@ -18,8 +18,8 @@ port = 54323
 
 [auth]
 enabled = true
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173/auth", "http://127.0.0.1:5173/auth"]
+site_url = "https://yoflix-lemon.vercel.app"
+additional_redirect_urls = ["http://localhost:5173/auth", "http://127.0.0.1:5173/auth", "https://yoflix-lemon.vercel.app/auth", "https://yoflix-lemon.vercel.app/verify-email"]
 jwt_expiry = 3600
 enable_signup = true
 
@@ -29,10 +29,10 @@ enable_confirmations = true
 
 [auth.sms]
 enabled = false
-enable_confirmations = false
+enable_confirmations = true
 
 [storage]
-file_size_limit = "512MiB"
+file_size_limit = "50MiB"
 
 [functions.payment-webhook]
 verify_jwt = false
