@@ -8,6 +8,7 @@ import { titleGenre } from './lib/catalogue-data'
 import { usePublishedTitles } from './lib/usePublishedTitles'
 import type { PublishedTitle } from './lib/usePublishedTitles'
 import { toggleWatchlist } from './lib/yoflixSupabase'
+import { videoUploadError } from './lib/video-upload'
 import { CheckoutPage, GiftCardPage, LegalPage, LiveEPGPage, LoyaltyPage, NotificationsPage, PartnerDirectoryPage, PlayerPage, RentalsPage, WatchPartyPage } from './RemainingPages'
 import { AboutPage, AccountFeaturePage, CollectionPage, ContactPage, EmailVerificationPage, GenresPage, LiveEventsPage, PaymentResultPage, PersonProfilePage, ProfilesPage, SeriesDetailsPage } from './RemainingPages2'
 import { AdvancedSearchPage, AdvertisingPage, AnalyticsPage, CopyrightPage, CreatorSubmissionPage, DataExportPage, DataUsagePage, EnterprisePage, OpsPage, PwaInstallPage, SupportTicketsPage } from './AllFeatures'
@@ -231,11 +232,11 @@ function AdminPage() {
     const artwork=values.get('artwork')
     const video=values.get('video')
     if(!(artwork instanceof File)||artwork.size===0){setError('Select artwork to upload.');setSubmitting(false);return}
-    if(!(video instanceof File)||video.size===0){setError('Select a video to upload.');setSubmitting(false);return}
+    if(!(video instanceof File)){setError('Select a video to upload.');setSubmitting(false);return}
     if(artwork.size>10*1024*1024){setError('Artwork must be 10 MB or smaller.');setSubmitting(false);return}
-    if(video.size>200*1024*1024){setError('Video file must be 200 MB or smaller. Larger uploads need a resumable upload workflow.');setSubmitting(false);return}
     if(!['image/jpeg','image/png','image/webp'].includes(artwork.type)){setError('Artwork must be a JPEG, PNG, or WebP image.');setSubmitting(false);return}
-    if(!video.type.startsWith('video/')){setError('Select a valid video file.');setSubmitting(false);return}
+    const videoError=videoUploadError(video)
+    if(videoError){setError(videoError);setSubmitting(false);return}
     let titleId=''
     try{
       const {data:{user},error:userError}=await supabase.auth.getUser()
@@ -251,15 +252,16 @@ function AdminPage() {
       const {data:publicUrl}=supabase.storage.from('public-artwork').getPublicUrl(artworkPath)
       const {error:updateError}=await supabase.from('titles').update({poster_url:publicUrl.publicUrl,artwork_url:publicUrl.publicUrl}).eq('id',created.id)
       if(updateError)throw new Error(`Artwork uploaded, but title artwork could not be linked: ${updateError.message}`)
-      const {data:upload,error:uploadError}=await supabase.functions.invoke('cloudflare-upload',{body:{action:'create_upload',title_id:created.id}})
-      if(uploadError)throw new Error(`Draft and artwork saved, but Cloudflare upload could not be created: ${uploadError.message}`)
-      if(!upload?.upload_url)throw new Error(upload?.error||'Draft and artwork saved, but no video upload URL was returned.')
-      const videoBody=new FormData()
-      videoBody.append('file',video)
-      const response=await fetch(upload.upload_url,{method:'POST',body:videoBody})
-      if(!response.ok)throw new Error(`Draft and artwork saved, but video upload failed (HTTP ${response.status}).`)
-      setAssetStatus(current=>({...current,[created.id]:'processing'}))
-      setMessage('Title draft, artwork, and video upload were submitted. Video processing runs asynchronously; check its status below before publishing.')
+      const {data:upload,error:uploadError}=await supabase.functions.invoke('video-storage',{body:{action:'create_upload',title_id:created.id,content_type:video.type}})
+      if(uploadError)throw new Error(`Draft and artwork saved, but video upload could not be created: ${uploadError.message}`)
+      if(!upload?.path||!upload?.token)throw new Error('Draft and artwork saved, but no secure video upload token was returned.')
+      const {error:videoError}=await supabase.storage.from('creator-submissions').uploadToSignedUrl(upload.path,upload.token,video,{contentType:video.type,upsert:false})
+      if(videoError)throw new Error(`Draft and artwork saved, but video upload failed: ${videoError.message}`)
+      const {data:completed,error:completeError}=await supabase.functions.invoke('video-storage',{body:{action:'complete_upload',title_id:created.id,path:upload.path,content_type:video.type}})
+      if(completeError)throw new Error(`Video uploaded but could not be registered: ${completeError.message}`)
+      if(completed?.status!=='ready')throw new Error('Video uploaded but is not ready to review.')
+      setAssetStatus(current=>({...current,[created.id]:'ready'}))
+      setMessage('Title draft, artwork, and private video file were saved. The video is ready for review and publication.')
       form.reset()
       setRefreshCount(value=>value+1)
     }catch(reason){
@@ -272,7 +274,7 @@ function AdminPage() {
     if(!supabase)return
     setError('')
     try{
-      const {data,error:statusError}=await supabase.functions.invoke('cloudflare-upload',{body:{action:'check_status',title_id:titleId}})
+      const {data,error:statusError}=await supabase.functions.invoke('video-storage',{body:{action:'check_status',title_id:titleId}})
       if(statusError)throw statusError
       if(!data?.status)throw new Error('No processing status was returned.')
       setAssetStatus(current=>({...current,[titleId]:data.status}))
@@ -282,7 +284,7 @@ function AdminPage() {
     if(!supabase)return
     setError('')
     try{
-      const {data:assets,error:assetError}=await supabase.from('video_assets').select('status').eq('title_id',titleId).eq('provider','cloudflare_stream').eq('status','ready').limit(1)
+      const {data:assets,error:assetError}=await supabase.from('video_assets').select('status').eq('title_id',titleId).in('provider',['cloudflare_stream','supabase_storage']).eq('status','ready').limit(1)
       if(assetError)throw assetError
       if(!assets?.length)throw new Error('Cannot publish until a video asset is ready.')
       const {error:actionError}=await supabase.functions.invoke('admin-action',{body:{action:'publish_title',target_id:titleId}})
@@ -293,7 +295,7 @@ function AdminPage() {
   }
   if(checking)return <main className="inner-page"><p role="status">Verifying administrator access…</p></main>
   if(!authorized)return <main className="inner-page"><div className="page-heading"><p>ADMINISTRATION</p><h1>Admin dashboard</h1></div><p role="alert">{error||'Administrator access is required.'}</p><Link className="secondary-button" to="/auth">Sign in</Link></main>
-  return <main className="dashboard-page admin"><aside><Logo compact/><p className="side-label">ADMINISTRATION</p><Link className="selected" to="/admin">Content</Link><Link to="/analytics">Analytics</Link><Link to="/tickets">Support tickets</Link><Link to="/operations">Operations</Link></aside><section className="dashboard-content"><div className="page-heading"><p>YOFLIX CONTROL ROOM</p><h1>Content management</h1></div><section className="auth-card"><h2>Upload original content</h2><p>New titles are saved as drafts and are not public until video processing succeeds and an administrator publishes them.</p><form className="submission-form" onSubmit={submitTitle}><label>Title<input name="title" required maxLength={200}/></label><label>Content type<select name="content_type"><option value="movie">Movie</option><option value="series">Series</option><option value="documentary">Documentary</option><option value="live">Live channel/event</option><option value="event">Event</option></select></label><label>Description<textarea name="description" maxLength={5000}/></label><label>Release year<input name="release_year" type="number" min="1888" max="2200"/></label><label>Age rating<input name="age_rating" maxLength={20}/></label><label>Country<input name="country" maxLength={100}/></label><label>Genre<input name="genre" maxLength={100}/></label><label>Poster / artwork (JPEG, PNG, WebP; max 10 MB)<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp" required/></label><label>Video file (max 200 MB)<input name="video" type="file" accept="video/*" required/></label><button className="primary-button" type="submit" disabled={submitting}><Upload/> {submitting?'Uploading…':'Create draft and upload'}</button></form></section>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}<h2>Content records</h2>{loadingTitles?<p role="status">Loading content…</p>:titles.length?titles.map(item=><article className="ticket-card" key={item.id}><div><h3>{item.title}</h3><p>{item.status} · {item.content_type}{item.release_year?` · ${item.release_year}`:''}</p>{assetStatus[item.id]&&<p>Video: {assetStatus[item.id]}</p>}</div><div>{item.status!=='published'&&<button className="secondary-button" onClick={()=>void checkProcessing(item.id)}>Check video status</button>}{item.status!=='published'&&<button className="primary-button" disabled={assetStatus[item.id]!=='ready'} onClick={()=>void publish(item.id)}>Publish</button>}</div></article>):<p>No titles have been uploaded.</p>}</section></main>
+  return <main className="dashboard-page admin"><aside><Logo compact/><p className="side-label">ADMINISTRATION</p><Link className="selected" to="/admin">Content</Link><Link to="/analytics">Analytics</Link><Link to="/tickets">Support tickets</Link><Link to="/operations">Operations</Link></aside><section className="dashboard-content"><div className="page-heading"><p>YOFLIX CONTROL ROOM</p><h1>Content management</h1></div><section className="auth-card"><h2>Upload original content</h2><p>Videos are stored privately in Supabase as MP4 or WebM files (max 50 MB); they are not transcoded. Titles remain drafts until an administrator publishes them.</p><form className="submission-form" onSubmit={submitTitle}><label>Title<input name="title" required maxLength={200}/></label><label>Content type<select name="content_type"><option value="movie">Movie</option><option value="series">Series</option><option value="documentary">Documentary</option><option value="live">Live channel/event</option><option value="event">Event</option></select></label><label>Description<textarea name="description" maxLength={5000}/></label><label>Release year<input name="release_year" type="number" min="1888" max="2200"/></label><label>Age rating<input name="age_rating" maxLength={20}/></label><label>Country<input name="country" maxLength={100}/></label><label>Genre<input name="genre" maxLength={100}/></label><label>Poster / artwork (JPEG, PNG, WebP; max 10 MB)<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp" required/></label><label>Video file (MP4 or WebM; max 50 MB)<input name="video" type="file" accept="video/mp4,video/webm" required/></label><button className="primary-button" type="submit" disabled={submitting}><Upload/> {submitting?'Uploading…':'Create draft and upload'}</button></form></section>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}<h2>Content records</h2>{loadingTitles?<p role="status">Loading content…</p>:titles.length?titles.map(item=><article className="ticket-card" key={item.id}><div><h3>{item.title}</h3><p>{item.status} · {item.content_type}{item.release_year?` · ${item.release_year}`:''}</p>{assetStatus[item.id]&&<p>Video: {assetStatus[item.id]}</p>}</div><div>{item.status!=='published'&&<button className="secondary-button" onClick={()=>void checkProcessing(item.id)}>Check video status</button>}{item.status!=='published'&&<button className="primary-button" disabled={assetStatus[item.id]!=='ready'} onClick={()=>void publish(item.id)}>Publish</button>}</div></article>):<p>No titles have been uploaded.</p>}</section></main>
 }
 
 function CreatorPage() {
@@ -326,7 +328,7 @@ function CreatorPage() {
     if (!supabase) return
     setError('')
     try {
-      const { data, error: statusError } = await supabase.functions.invoke('cloudflare-upload', { body: { action: 'check_status', title_id: titleId } })
+      const { data, error: statusError } = await supabase.functions.invoke('video-storage', { body: { action: 'check_status', title_id: titleId } })
       if (statusError) throw statusError
       if (!data?.status) throw new Error('No processing status was returned.')
       setAssetStatus(current => ({ ...current, [titleId]: data.status }))

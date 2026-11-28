@@ -7,6 +7,7 @@ import { titleGenre } from './lib/catalogue-data'
 import { usePublishedTitles } from './lib/usePublishedTitles'
 import { PublishedTitleGrid } from './lib/PublishedTitleGrid'
 import { createSupportTicket, requestAccountDeletion, requestDataExport } from './lib/yoflixSupabase'
+import { videoUploadError } from './lib/video-upload'
 
 export function AdvancedSearchPage() {
   const state = usePublishedTitles()
@@ -103,7 +104,7 @@ export function CreatorSubmissionPage() {
       setBusy(false)
       return
     }
-    if (!(video instanceof File) || video.size === 0) {
+    if (!(video instanceof File)) {
       setError('Select a video to upload.')
       setBusy(false)
       return
@@ -118,13 +119,9 @@ export function CreatorSubmissionPage() {
       setBusy(false)
       return
     }
-    if (video.size > 200 * 1024 * 1024) {
-      setError('Video file must be 200 MB or smaller. Larger uploads need a resumable upload workflow.')
-      setBusy(false)
-      return
-    }
-    if (!video.type.startsWith('video/')) {
-      setError('Select a valid video file.')
+    const videoError = videoUploadError(video)
+    if (videoError) {
+      setError(videoError)
       setBusy(false)
       return
     }
@@ -144,14 +141,15 @@ export function CreatorSubmissionPage() {
       const {data:publicUrl}=supabase.storage.from('public-artwork').getPublicUrl(artworkPath)
       const {error:updateError}=await supabase.from('titles').update({poster_url:publicUrl.publicUrl,artwork_url:publicUrl.publicUrl}).eq('id',created.id)
       if(updateError)throw new Error(`Artwork uploaded, but could not be linked to the submission: ${updateError.message}`)
-      const {data:upload,error:uploadError}=await supabase.functions.invoke('cloudflare-upload',{body:{action:'create_upload',title_id:created.id}})
+      const {data:upload,error:uploadError}=await supabase.functions.invoke('video-storage',{body:{action:'create_upload',title_id:created.id,content_type:video.type}})
       if(uploadError)throw new Error(`Submission and artwork saved, but video upload could not be created: ${uploadError.message}`)
-      if(!upload?.upload_url)throw new Error(upload?.error||'Submission and artwork saved, but no video upload URL was returned.')
-      const videoBody=new FormData()
-      videoBody.append('file',video)
-      const response=await fetch(upload.upload_url,{method:'POST',body:videoBody})
-      if(!response.ok)throw new Error(`Submission and artwork saved, but video upload failed (HTTP ${response.status}).`)
-      setMessage('Title, artwork, and video were submitted. Video processing runs asynchronously; an administrator will review and publish the title after processing.')
+      if(!upload?.path||!upload?.token)throw new Error('Submission and artwork saved, but no secure video upload token was returned.')
+      const {error:videoError}=await supabase.storage.from('creator-submissions').uploadToSignedUrl(upload.path,upload.token,video,{contentType:video.type,upsert:false})
+      if(videoError)throw new Error(`Submission and artwork saved, but video upload failed: ${videoError.message}`)
+      const {data:completed,error:completeError}=await supabase.functions.invoke('video-storage',{body:{action:'complete_upload',title_id:created.id,path:upload.path,content_type:video.type}})
+      if(completeError)throw new Error(`Video uploaded but could not be registered: ${completeError.message}`)
+      if(completed?.status!=='ready')throw new Error('Video uploaded but is not ready to review.')
+      setMessage('Title, artwork, and video were submitted. The private video file is ready for administrator review and publication.')
       form.reset()
     } catch(reason) {
       const detail=reason instanceof Error?reason.message:'Could not submit this title.'
@@ -160,7 +158,7 @@ export function CreatorSubmissionPage() {
       setBusy(false)
     }
   }
-  return <main className="inner-page"><div className="page-heading"><p>CREATOR STUDIO</p><h1>Submit a title</h1></div><p>Submit original content you are authorized to distribute. An administrator reviews submissions and publishes only after video processing succeeds.</p><form className="submission-form" onSubmit={submit}><label>Title<input name="title" required maxLength={200}/></label><label>Type<select name="type"><option value="movie">Movie</option><option value="series">Series</option><option value="documentary">Documentary</option></select></label><label>Synopsis<textarea name="description" required maxLength={5000}/></label><label>Country<input name="country" maxLength={100}/></label><label>Genre<input name="genre" maxLength={100}/></label><label>Poster / artwork (JPEG, PNG, WebP; max 10 MB)<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp" required/></label><label>Video file (max 200 MB)<input name="video" type="file" accept="video/*" required/></label><button className="primary-button" type="submit" disabled={busy}>{busy?'Submitting…':'Submit for review'}</button></form>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}</main>
+  return <main className="inner-page"><div className="page-heading"><p>CREATOR STUDIO</p><h1>Submit a title</h1></div><p>Submit original content you are authorized to distribute. Videos are stored privately in Supabase as MP4 or WebM files (max 50 MB); no transcoding is performed. An administrator reviews and publishes submissions.</p><form className="submission-form" onSubmit={submit}><label>Title<input name="title" required maxLength={200}/></label><label>Type<select name="type"><option value="movie">Movie</option><option value="series">Series</option><option value="documentary">Documentary</option></select></label><label>Synopsis<textarea name="description" required maxLength={5000}/></label><label>Country<input name="country" maxLength={100}/></label><label>Genre<input name="genre" maxLength={100}/></label><label>Poster / artwork (JPEG, PNG, WebP; max 10 MB)<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp" required/></label><label>Video file (MP4 or WebM; max 50 MB)<input name="video" type="file" accept="video/mp4,video/webm" required/></label><button className="primary-button" type="submit" disabled={busy}>{busy?'Submitting…':'Submit for review'}</button></form>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}</main>
 }
 
 export function CopyrightPage() {

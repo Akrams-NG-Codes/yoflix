@@ -5,8 +5,8 @@ Project reference: `ljiajddjqhpffjgvvzsz`
 
 ## Current deployed state
 
-- All seven migrations (`202611280001` through `202611280007`) are applied to the production database.
-- The five Edge Functions `payment-webhook`, `cloudflare-sign`, `cloudflare-upload`, `account-export`, and `admin-action` are active.
+- All eight migrations (`202611280001` through `202611280008`) are applied to the production database.
+- The six Edge Functions `payment-webhook`, `cloudflare-sign`, `cloudflare-upload`, `video-storage`, `account-export`, and `admin-action` are active.
 - Supabase Auth Site URL is `https://yoflix-lemon.vercel.app`, with production `/auth` and `/verify-email` redirects allowed.
 - The verified `plusmycode@gmail.com` user has the `admin` role. Sign in and open `/admin` to manage content.
 - Vercel Production has `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` configured for this project. The anon key is public; it is not an administrative credential.
@@ -27,11 +27,9 @@ Keep the Google client secret in Supabase; never put it in Vercel `VITE_` variab
 
 ## Edge Function provider secrets
 
-The following are not configured in the production Supabase project yet:
+The payment webhook secret is not configured in the production Supabase project yet:
 
 ```text
-CLOUDFLARE_ACCOUNT_ID
-CLOUDFLARE_STREAM_TOKEN
 PAYMENT_WEBHOOK_SECRET
 ```
 
@@ -39,7 +37,7 @@ Set them in Supabase Dashboard → Edge Functions → Secrets, or use `npx supab
 
 ## Content upload
 
-The `/admin` page is protected by the server-checked `admin`/`super_admin` role. The verified administrator account is `plusmycode@gmail.com`. Verified `creator` and `vj` partners can submit their own titles from `/creator` → **Submit title**; database policies and the upload function limit access to their own pending submissions. Uploads require the Cloudflare secrets above. The current browser video upload limit is 200 MB; larger files need a resumable/TUS flow. Publish only after the video reports ready and rights to distribute the content have been confirmed.
+The `/admin` page is protected by the server-checked `admin`/`super_admin` role. The verified administrator account is `plusmycode@gmail.com`. Verified `creator` and `vj` partners can submit their own titles from `/creator` → **Submit title**; database policies and the upload function limit access to their own pending submissions. Videos use the existing private `creator-submissions` bucket and signed upload URLs, limited to MP4/WebM files up to 50 MiB. This interim path does not transcode or create adaptive streams; uploaded videos must use a browser-supported codec, and storage/egress are subject to your Supabase plan and quotas. Publish only after playback has been verified and rights to distribute the content have been confirmed.
 
 ## Repeatable deployment and validation
 
@@ -52,6 +50,7 @@ npx supabase db push --remote
 npx supabase functions deploy payment-webhook --remote=ljiajddjqhpffjgvvzsz
 npx supabase functions deploy cloudflare-sign --remote=ljiajddjqhpffjgvvzsz
 npx supabase functions deploy cloudflare-upload --remote=ljiajddjqhpffjgvvzsz
+npx supabase functions deploy video-storage --remote=ljiajddjqhpffjgvvzsz
 npx supabase functions deploy account-export --remote=ljiajddjqhpffjgvvzsz
 npx supabase functions deploy admin-action --remote=ljiajddjqhpffjgvvzsz
 npm run supabase:validate

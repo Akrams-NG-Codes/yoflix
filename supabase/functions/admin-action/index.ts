@@ -30,6 +30,19 @@ Deno.serve(async (request) => {
   }
   if (action.includes('title') || action === 'takedown_title') {
     const status = action === 'publish_title' ? 'published' : action === 'unpublish_title' ? 'draft' : 'archived'
+    if (action === 'publish_title') {
+      const { data: assets, error: assetError } = await supabase.from('video_assets')
+        .select('id')
+        .eq('title_id', target)
+        .eq('status', 'ready')
+        .in('provider', ['cloudflare_stream', 'supabase_storage'])
+        .limit(1)
+      if (assetError) {
+        console.error('Title publication asset check failed', { target, code: assetError.code })
+        return new Response('Unable to verify that the title has ready media', { status: 503 })
+      }
+      if (!assets?.length) return new Response('A ready video asset is required before publication', { status: 409 })
+    }
     const { error } = await supabase.from('titles').update({ status }).eq('id', target)
     if (error) {
       console.error('Admin title action failed', { action, target, code: error.code })

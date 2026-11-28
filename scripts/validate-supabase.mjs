@@ -75,6 +75,16 @@ try {
   }
   console.log(`RLS enabled on all ${rlsResult.rows[0].tables} public tables`)
 
+  const videoBucket = await database.query(
+    "select public, file_size_limit, allowed_mime_types from storage.buckets where id='creator-submissions'",
+  )
+  const bucket = videoBucket.rows[0]
+  if (!bucket || bucket.public || bucket.file_size_limit !== 52428800 ||
+      !['video/mp4', 'video/webm'].every((mime) => bucket.allowed_mime_types.includes(mime))) {
+    throw new Error('Creator video bucket must remain private and allow only MP4/WebM files up to 50 MiB')
+  }
+  console.log('Private video storage checks passed: 50 MiB cap, MP4/WebM only')
+
   const seed = await readFile(resolve(root, 'supabase', 'seed.sql'), 'utf8')
   await database.exec(seed)
   console.log('Seed data applied')

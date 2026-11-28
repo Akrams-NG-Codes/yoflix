@@ -18,7 +18,59 @@ export function WatchPartyPage(){return <main className="inner-page"><div classN
 
 export function LiveEPGPage(){const [rows,setRows]=useState<{title:string;description:string|null;start_at:string|null;category:string|null}[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');useEffect(()=>{let active=true;async function load(){try{if(!supabase)throw new Error('Supabase is not configured.');const {data,error:queryError}=await supabase.from('live_programmes').select('title,description,start_at,category').order('start_at',{ascending:true});if(queryError)throw queryError;if(active)setRows(data??[])}catch(reason){if(active)setError(reason instanceof Error?reason.message:'Could not load the programme guide.')}finally{if(active)setLoading(false)}}void load();return()=>{active=false}},[]);return <main className="inner-page"><div className="page-heading"><p>TV GUIDE</p><h1>Electronic Programme Guide</h1></div>{loading?<p role="status">Loading programme guide…</p>:error?<p role="alert">{error}</p>:rows.length?<div className="epg"><div className="epg-header"><b>Time</b><b>Programme</b><b>Category</b></div>{rows.map(row=><div key={`${row.start_at}-${row.title}`}><span>{row.start_at?new Date(row.start_at).toLocaleString():''}</span><strong>{row.title}</strong><span>{row.category||row.description||''}</span></div>)}</div>:<p>No programme schedule has been published.</p>}</main>}
 
-export function PlayerPage(){const ref=useRef<HTMLVideoElement>(null);const [params]=useSearchParams();const titleId=params.get('title');const [status,setStatus]=useState('Checking playback access…');useEffect(()=>{let hls:Hls|undefined;let active=true;async function setup(){const video=ref.current;if(!video||!titleId){setStatus('Choose a published title before starting playback.');return}if(!supabase){setStatus('Playback service is not configured.');return}try{const {data,error:signError}=await supabase.functions.invoke('cloudflare-sign',{body:{title_id:titleId}});if(signError)throw signError;const token=data?.result?.token;if(!token)throw new Error(data?.error||'The playback service returned no signed stream.');const source=`https://videodelivery.net/${encodeURIComponent(token)}/manifest/video.m3u8`;if(video.canPlayType('application/vnd.apple.mpegurl'))video.src=source;else{const {default:HlsPlayer}=await import('hls.js');if(!active)return;if(!HlsPlayer.isSupported())throw new Error('HLS playback is not supported in this browser.');hls=new HlsPlayer();hls.loadSource(source);hls.attachMedia(video)}if(active)setStatus('')}catch(reason){if(active)setStatus(reason instanceof Error?reason.message:'Could not start playback.')}}void setup();return()=>{active=false;hls?.destroy()}},[titleId]);return <main className="player-page"><video ref={ref} controls/><p role={status?'status':undefined}>{status}</p></main>}
+export function PlayerPage() {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [params] = useSearchParams()
+  const titleId = params.get('title')
+  const [status, setStatus] = useState('Checking playback access…')
+
+  useEffect(() => {
+    let hls: Hls | undefined
+    let active = true
+    async function setup() {
+      const video = ref.current
+      if (!video || !titleId) {
+        setStatus('Choose a published title before starting playback.')
+        return
+      }
+      if (!supabase) {
+        setStatus('Playback service is not configured.')
+        return
+      }
+      try {
+        const { data, error: signError } = await supabase.functions.invoke('cloudflare-sign', { body: { title_id: titleId } })
+        if (signError) throw signError
+        if (data?.url) {
+          video.src = data.url
+        } else {
+          const token = data?.result?.token
+          if (!token) throw new Error(data?.error || 'The playback service returned no signed stream.')
+          const source = `https://videodelivery.net/${encodeURIComponent(token)}/manifest/video.m3u8`
+          if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = source
+          } else {
+            const { default: HlsPlayer } = await import('hls.js')
+            if (!active) return
+            if (!HlsPlayer.isSupported()) throw new Error('HLS playback is not supported in this browser.')
+            hls = new HlsPlayer()
+            hls.loadSource(source)
+            hls.attachMedia(video)
+          }
+        }
+        if (active) setStatus('')
+      } catch (reason) {
+        if (active) setStatus(reason instanceof Error ? reason.message : 'Could not start playback.')
+      }
+    }
+    void setup()
+    return () => {
+      active = false
+      hls?.destroy()
+    }
+  }, [titleId])
+
+  return <main className="player-page"><video ref={ref} controls onError={() => setStatus('This video could not be played. Check that it uses a browser-supported MP4 or WebM codec.')}/><p role={status ? 'status' : undefined}>{status}</p></main>
+}
 
 export function NotificationsPage(){return <main className="inner-page"><div className="page-heading"><p>UPDATES</p><h1>Notifications</h1></div><p>No notifications are available.</p></main>}
 

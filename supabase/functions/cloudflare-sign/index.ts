@@ -12,10 +12,6 @@ Deno.serve(async (request) => {
   const titleId = String(body.title_id ?? '')
   if (!titleId) return new Response('title_id is required', { status: 400 })
 
-  const accountId = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
-  const token = Deno.env.get('CLOUDFLARE_STREAM_TOKEN')
-  if (!accountId || !token) return new Response(JSON.stringify({ error: 'Cloudflare Stream is not configured' }), { status: 503, headers: { 'content-type': 'application/json' } })
-
   const { data: title, error: titleError } = await supabase.from('titles')
     .select('id,status')
     .eq('id', titleId)
@@ -24,9 +20,8 @@ Deno.serve(async (request) => {
   if (titleError || !title) return new Response('Published title not found', { status: 404 })
 
   const { data: ownedAsset, error: assetError } = await service.from('video_assets')
-    .select('provider_asset_id')
+    .select('provider,provider_asset_id,metadata')
     .eq('title_id', titleId)
-    .eq('provider', 'cloudflare_stream')
     .eq('status', 'ready')
     .order('created_at', { ascending: false })
     .limit(1)
@@ -48,6 +43,29 @@ Deno.serve(async (request) => {
   if (!checks.some(result => result.data === true)) {
     return new Response(JSON.stringify({ error: 'A verified subscription, purchase or rental is required' }), { status: 403, headers: { 'content-type': 'application/json' } })
   }
+
+  if (ownedAsset.provider === 'supabase_storage') {
+    const metadata = ownedAsset.metadata as { bucket?: unknown; path?: unknown } | null
+    const bucket = metadata?.bucket
+    const path = metadata?.path
+    if (bucket !== 'creator-submissions' || typeof path !== 'string' || !path.startsWith(`${titleId}/`)) {
+      console.error('Stored video asset metadata is invalid', { titleId })
+      return new Response('Video asset configuration is invalid', { status: 500 })
+    }
+    const { data: signedVideo, error: signedVideoError } = await service.storage
+      .from(bucket)
+      .createSignedUrl(path, 21600)
+    if (signedVideoError || !signedVideo?.signedUrl) {
+      console.error('Private video URL could not be created', { titleId, code: signedVideoError?.name })
+      return new Response('Could not create a private video URL', { status: 502 })
+    }
+    return new Response(JSON.stringify({ url: signedVideo.signedUrl }), { headers: { 'content-type': 'application/json' } })
+  }
+  if (ownedAsset.provider !== 'cloudflare_stream') return new Response('Unsupported media provider', { status: 502 })
+
+  const accountId = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
+  const token = Deno.env.get('CLOUDFLARE_STREAM_TOKEN')
+  if (!accountId || !token) return new Response(JSON.stringify({ error: 'Cloudflare Stream is not configured' }), { status: 503, headers: { 'content-type': 'application/json' } })
 
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/${ownedAsset.provider_asset_id}/token`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }) })
   const result = await response.json()
