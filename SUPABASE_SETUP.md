@@ -30,6 +30,16 @@ In Supabase Dashboard, enable email confirmation, Google OAuth if required, and 
 
 The production Site URL and redirect allow list have been configured for `https://yoflix-lemon.vercel.app`. Add any Vercel preview domains you need to the redirect URL allow list. The frontend sets OAuth and verification redirect URLs to the current deployment origin.
 
+## Configure Google sign-in
+Google sign-in must be enabled separately; the frontend cannot enable a Supabase OAuth provider. Create a Google OAuth 2.0 Web client in Google Cloud Console, then:
+
+1. In Supabase Dashboard → Authentication → Sign In / Providers → Google, enable Google and enter the Google client ID and client secret. Keep the secret in Supabase; do not put it in Vercel or a `VITE_` variable.
+2. In Google Cloud Console, add this Supabase callback URL as an authorized redirect URI: `https://ljiajddjqhpffjgvvzsz.supabase.co/auth/v1/callback`.
+3. Configure the Google OAuth consent screen and publish/authorize the app as required for your intended audience.
+4. Save the provider settings, then retry **Continue with Google** on the production site.
+
+The app's Google OAuth redirect returns to the current YOFLIX origin. Supabase already has `https://yoflix-lemon.vercel.app` as its Site URL and `/auth` and `/verify-email` in its redirect allow list.
+
 ## Configure Edge Function secrets
 Use Supabase Dashboard or `npx supabase secrets set` after authenticating the CLI:
 
