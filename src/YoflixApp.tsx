@@ -296,7 +296,47 @@ function AdminPage() {
   return <main className="dashboard-page admin"><aside><Logo compact/><p className="side-label">ADMINISTRATION</p><Link className="selected" to="/admin">Content</Link><Link to="/analytics">Analytics</Link><Link to="/tickets">Support tickets</Link><Link to="/operations">Operations</Link></aside><section className="dashboard-content"><div className="page-heading"><p>YOFLIX CONTROL ROOM</p><h1>Content management</h1></div><section className="auth-card"><h2>Upload original content</h2><p>New titles are saved as drafts and are not public until video processing succeeds and an administrator publishes them.</p><form className="submission-form" onSubmit={submitTitle}><label>Title<input name="title" required maxLength={200}/></label><label>Content type<select name="content_type"><option value="movie">Movie</option><option value="series">Series</option><option value="documentary">Documentary</option><option value="live">Live channel/event</option><option value="event">Event</option></select></label><label>Description<textarea name="description" maxLength={5000}/></label><label>Release year<input name="release_year" type="number" min="1888" max="2200"/></label><label>Age rating<input name="age_rating" maxLength={20}/></label><label>Country<input name="country" maxLength={100}/></label><label>Genre<input name="genre" maxLength={100}/></label><label>Poster / artwork (JPEG, PNG, WebP; max 10 MB)<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp" required/></label><label>Video file (max 200 MB)<input name="video" type="file" accept="video/*" required/></label><button className="primary-button" type="submit" disabled={submitting}><Upload/> {submitting?'Uploading…':'Create draft and upload'}</button></form></section>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}<h2>Content records</h2>{loadingTitles?<p role="status">Loading content…</p>:titles.length?titles.map(item=><article className="ticket-card" key={item.id}><div><h3>{item.title}</h3><p>{item.status} · {item.content_type}{item.release_year?` · ${item.release_year}`:''}</p>{assetStatus[item.id]&&<p>Video: {assetStatus[item.id]}</p>}</div><div>{item.status!=='published'&&<button className="secondary-button" onClick={()=>void checkProcessing(item.id)}>Check video status</button>}{item.status!=='published'&&<button className="primary-button" disabled={assetStatus[item.id]!=='ready'} onClick={()=>void publish(item.id)}>Publish</button>}</div></article>):<p>No titles have been uploaded.</p>}</section></main>
 }
 
-function CreatorPage() {const [titles,setTitles]=useState<PublishedTitle[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');useEffect(()=>{let active=true;async function load(){try{if(!supabase)throw new Error('Supabase is not configured.');const {data:{user},error:userError}=await supabase.auth.getUser();if(userError)throw userError;if(!user)throw new Error('Sign in with a creator account to view your submissions.');const {data,error:queryError}=await supabase.from('titles').select('*').eq('owner_id',user.id).order('created_at',{ascending:false});if(queryError)throw queryError;if(active)setTitles(data??[])}catch(reason){if(active)setError(reason instanceof Error?reason.message:'Could not load creator titles.')}finally{if(active)setLoading(false)}}void load();return()=>{active=false}},[]);return <main className="dashboard-page creator"><aside><Logo compact/><p className="side-label">PARTNER PORTAL</p><Link to="/creator">Overview</Link><Link to="/submit-title">Submit title</Link><Link to="/analytics">Analytics</Link><Link to="/account">Account</Link></aside><section className="dashboard-content"><div className="page-heading"><p>CREATOR STUDIO</p><h1>Creator portal</h1></div><Link className="primary-button" to="/submit-title">Submit title</Link><h2>Your submissions</h2>{loading?<p role="status">Loading submissions…</p>:error?<p role="alert">{error}</p>:titles.length?<div className="partner-table">{titles.map(item=><article key={item.id}><h3>{item.title}</h3><span>{item.status}</span><p>{item.description}</p></article>)}</div>:<p>You have not submitted any titles yet.</p>}</section></main>}
+function CreatorPage() {
+  const [titles, setTitles] = useState<PublishedTitle[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [assetStatus, setAssetStatus] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let active = true
+    async function load() {
+      try {
+        if (!supabase) throw new Error('Supabase is not configured.')
+        const { data: { user }, error: userError } = await supabase.auth.getUser()
+        if (userError) throw userError
+        if (!user) throw new Error('Sign in with a creator account to view your submissions.')
+        const { data, error: queryError } = await supabase.from('titles').select('*').eq('owner_id', user.id).order('created_at', { ascending: false })
+        if (queryError) throw queryError
+        if (active) setTitles(data ?? [])
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not load creator titles.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void load()
+    return () => { active = false }
+  }, [])
+
+  async function checkProcessing(titleId: string) {
+    if (!supabase) return
+    setError('')
+    try {
+      const { data, error: statusError } = await supabase.functions.invoke('cloudflare-upload', { body: { action: 'check_status', title_id: titleId } })
+      if (statusError) throw statusError
+      if (!data?.status) throw new Error('No processing status was returned.')
+      setAssetStatus(current => ({ ...current, [titleId]: data.status }))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not check video processing status.')
+    }
+  }
+
+  return <main className="dashboard-page creator"><aside><Logo compact/><p className="side-label">PARTNER PORTAL</p><Link to="/creator">Overview</Link><Link to="/submit-title">Submit title</Link><Link to="/analytics">Analytics</Link><Link to="/account">Account</Link></aside><section className="dashboard-content"><div className="page-heading"><p>CREATOR STUDIO</p><h1>Creator portal</h1></div><Link className="primary-button" to="/submit-title">Submit title</Link><h2>Your submissions</h2>{loading?<p role="status">Loading submissions…</p>:error?<p role="alert">{error}</p>:titles.length?<div className="partner-table">{titles.map(item=><article key={item.id}><h3>{item.title}</h3><span>{item.status}</span><p>{item.description}</p>{assetStatus[item.id]&&<p role="status">Video: {assetStatus[item.id]}</p>}{item.status!=='published'&&<button className="secondary-button" onClick={()=>void checkProcessing(item.id)}>Check video status</button>}</article>)}</div>:<p>You have not submitted any titles yet.</p>}</section></main>
+}
 
 function SupportPage() {return <main className="support-page"><div className="page-heading"><p>YOFLIX SUPPORT</p><h1>How can we help?</h1></div><p>Browse account and privacy options or submit a support request.</p><div className="account-cards"><Link to="/contact"><CircleHelp/><div><h3>Contact support</h3><p>Open a support request</p></div></Link><Link to="/tickets"><ShieldCheck/><div><h3>Support tickets</h3><p>View your submitted requests</p></div></Link><Link to="/export-delete"><ShieldCheck/><div><h3>Privacy requests</h3><p>Export or delete account data</p></div></Link></div></main>}
 

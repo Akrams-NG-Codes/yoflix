@@ -82,34 +82,85 @@ export function OpsPage() {
 
 export function CreatorSubmissionPage() {
   const [message,setMessage] = useState('')
+  const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     setMessage('')
+    setError('')
+    const form = event.currentTarget
     const values = new FormData(event.currentTarget)
     const title = String(values.get('title') ?? '').trim()
     const description = String(values.get('description') ?? '').trim()
     const type = String(values.get('type') ?? 'movie')
     const country = String(values.get('country') ?? '').trim()
     const genre = String(values.get('genre') ?? '').trim()
+    const artwork = values.get('artwork')
+    const video = values.get('video')
+    if (!(artwork instanceof File) || artwork.size === 0) {
+      setError('Select artwork to upload.')
+      setBusy(false)
+      return
+    }
+    if (!(video instanceof File) || video.size === 0) {
+      setError('Select a video to upload.')
+      setBusy(false)
+      return
+    }
+    if (artwork.size > 10 * 1024 * 1024) {
+      setError('Artwork must be 10 MB or smaller.')
+      setBusy(false)
+      return
+    }
+    if (!['image/jpeg','image/png','image/webp'].includes(artwork.type)) {
+      setError('Artwork must be a JPEG, PNG, or WebP image.')
+      setBusy(false)
+      return
+    }
+    if (video.size > 200 * 1024 * 1024) {
+      setError('Video file must be 200 MB or smaller. Larger uploads need a resumable upload workflow.')
+      setBusy(false)
+      return
+    }
+    if (!video.type.startsWith('video/')) {
+      setError('Select a valid video file.')
+      setBusy(false)
+      return
+    }
+    let titleId = ''
     try {
       if(!supabase)throw new Error('Supabase is not configured.')
       const {data:{user},error:userError}=await supabase.auth.getUser()
       if(userError)throw userError
       if(!user)throw new Error('Sign in with a creator account before submitting a title.')
       const slug=`${title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}-${crypto.randomUUID().slice(0,8)}`
-      const {error}=await supabase.from('titles').insert({slug,title,description,content_type:type,status:'pending',owner_id:user.id,country:country||null,metadata:{genre}})
-      if(error)throw error
-      setMessage('Title metadata was submitted for review. Artwork and video upload are not implemented; no media files were uploaded.')
-      event.currentTarget.reset()
+      const {data:created,error:createError}=await supabase.from('titles').insert({slug,title,description,content_type:type,status:'pending',owner_id:user.id,country:country||null,metadata:{genre}}).select('id').single()
+      if(createError)throw createError
+      titleId=created.id
+      const artworkPath=`${created.id}/${crypto.randomUUID()}-${artwork.name.replace(/[^a-zA-Z0-9._-]/g,'-')}`
+      const {error:artworkError}=await supabase.storage.from('public-artwork').upload(artworkPath,artwork,{contentType:artwork.type,upsert:false})
+      if(artworkError)throw new Error(`Submission was saved, but artwork upload failed: ${artworkError.message}`)
+      const {data:publicUrl}=supabase.storage.from('public-artwork').getPublicUrl(artworkPath)
+      const {error:updateError}=await supabase.from('titles').update({poster_url:publicUrl.publicUrl,artwork_url:publicUrl.publicUrl}).eq('id',created.id)
+      if(updateError)throw new Error(`Artwork uploaded, but could not be linked to the submission: ${updateError.message}`)
+      const {data:upload,error:uploadError}=await supabase.functions.invoke('cloudflare-upload',{body:{action:'create_upload',title_id:created.id}})
+      if(uploadError)throw new Error(`Submission and artwork saved, but video upload could not be created: ${uploadError.message}`)
+      if(!upload?.upload_url)throw new Error(upload?.error||'Submission and artwork saved, but no video upload URL was returned.')
+      const videoBody=new FormData()
+      videoBody.append('file',video)
+      const response=await fetch(upload.upload_url,{method:'POST',body:videoBody})
+      if(!response.ok)throw new Error(`Submission and artwork saved, but video upload failed (HTTP ${response.status}).`)
+      setMessage('Title, artwork, and video were submitted. Video processing runs asynchronously; an administrator will review and publish the title after processing.')
+      form.reset()
     } catch(reason) {
-      setMessage(reason instanceof Error?reason.message:'Could not submit this title.')
+      const detail=reason instanceof Error?reason.message:'Could not submit this title.'
+      setError(titleId?`${detail} Submission ID: ${titleId}`:detail)
     } finally {
       setBusy(false)
     }
   }
-  return <main className="inner-page"><div className="page-heading"><p>CREATOR STUDIO</p><h1>Submit a title</h1></div><form className="submission-form" onSubmit={submit}><label>Title<input name="title" required/></label><label>Type<select name="type"><option value="movie">Movie</option><option value="series">Series</option><option value="documentary">Documentary</option></select></label><label>Synopsis<textarea name="description" required/></label><label>Country<input name="country"/></label><label>Genre<input name="genre"/></label><button className="primary-button" type="submit" disabled={busy}>Submit for review</button></form>{message&&<p role="status">{message}</p>}</main>
+  return <main className="inner-page"><div className="page-heading"><p>CREATOR STUDIO</p><h1>Submit a title</h1></div><p>Submit original content you are authorized to distribute. An administrator reviews submissions and publishes only after video processing succeeds.</p><form className="submission-form" onSubmit={submit}><label>Title<input name="title" required maxLength={200}/></label><label>Type<select name="type"><option value="movie">Movie</option><option value="series">Series</option><option value="documentary">Documentary</option></select></label><label>Synopsis<textarea name="description" required maxLength={5000}/></label><label>Country<input name="country" maxLength={100}/></label><label>Genre<input name="genre" maxLength={100}/></label><label>Poster / artwork (JPEG, PNG, WebP; max 10 MB)<input name="artwork" type="file" accept="image/jpeg,image/png,image/webp" required/></label><label>Video file (max 200 MB)<input name="video" type="file" accept="video/*" required/></label><button className="primary-button" type="submit" disabled={busy}>{busy?'Submitting…':'Submit for review'}</button></form>{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}</main>
 }
 
 export function CopyrightPage() {

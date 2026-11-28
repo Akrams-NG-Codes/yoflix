@@ -19,7 +19,6 @@ Deno.serve(async (request) => {
     console.error('Content upload role check failed', { userId: user.id, code: adminError.code })
     return new Response('Unable to verify administrator access', { status: 503 })
   }
-  if (admin !== true) return new Response('Forbidden', { status: 403 })
 
   let titleId = ''
   let action = 'create_upload'
@@ -31,6 +30,26 @@ Deno.serve(async (request) => {
     return new Response('Invalid JSON body', { status: 400 })
   }
   if (!titleId) return new Response('title_id is required', { status: 400 })
+
+  if (admin !== true) {
+    const { data: partner, error: partnerError } = await caller.rpc('is_content_partner')
+    if (partnerError) {
+      console.error('Content upload partner check failed', { userId: user.id, code: partnerError.code })
+      return new Response('Unable to verify content partner access', { status: 503 })
+    }
+    if (partner !== true) return new Response('Forbidden', { status: 403 })
+
+    const { data: ownedTitle, error: ownershipError } = await caller.from('titles')
+      .select('id')
+      .eq('id', titleId)
+      .eq('owner_id', user.id)
+      .maybeSingle()
+    if (ownershipError) {
+      console.error('Content upload ownership check failed', { userId: user.id, titleId, code: ownershipError.code })
+      return new Response('Unable to verify title ownership', { status: 503 })
+    }
+    if (!ownedTitle) return new Response('Forbidden', { status: 403 })
+  }
 
   const { data: title, error: titleError } = await service.from('titles')
     .select('id,title,status')

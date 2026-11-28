@@ -5,7 +5,7 @@ Project reference: `ljiajddjqhpffjgvvzsz`
 
 ## Current deployed state
 
-- All five migrations (`202611280001` through `202611280005`) are applied to the production database.
+- All seven migrations (`202611280001` through `202611280007`) are applied to the production database.
 - The five Edge Functions `payment-webhook`, `cloudflare-sign`, `cloudflare-upload`, `account-export`, and `admin-action` are active.
 - Supabase Auth Site URL is `https://yoflix-lemon.vercel.app`, with production `/auth` and `/verify-email` redirects allowed.
 - The verified `plusmycode@gmail.com` user has the `admin` role. Sign in and open `/admin` to manage content.
@@ -39,7 +39,7 @@ Set them in Supabase Dashboard → Edge Functions → Secrets, or use `npx supab
 
 ## Content upload
 
-The `/admin` page is protected by the server-checked `admin`/`super_admin` role. The verified administrator account is `plusmycode@gmail.com`. Uploads require the Cloudflare secrets above. The current browser video upload limit is 200 MB; larger files need a resumable/TUS flow. Publish only after the video reports ready and rights to distribute the content have been confirmed.
+The `/admin` page is protected by the server-checked `admin`/`super_admin` role. The verified administrator account is `plusmycode@gmail.com`. Verified `creator` and `vj` partners can submit their own titles from `/creator` → **Submit title**; database policies and the upload function limit access to their own pending submissions. Uploads require the Cloudflare secrets above. The current browser video upload limit is 200 MB; larger files need a resumable/TUS flow. Publish only after the video reports ready and rights to distribute the content have been confirmed.
 
 ## Repeatable deployment and validation
 

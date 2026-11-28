@@ -30,8 +30,13 @@ try {
     create table storage.objects (
       id uuid primary key default gen_random_uuid(),
       bucket_id text not null references storage.buckets(id),
-      owner_id text
+      owner_id text,
+      name text not null
     );
+    create function storage.foldername(path text) returns text[]
+      language sql immutable as $$
+        select string_to_array(trim(both '/' from path), '/')
+      $$;
   `)
 
   const migrationDirectory = resolve(root, 'supabase', 'migrations')
@@ -84,7 +89,14 @@ try {
     grant select, insert, update, delete on all tables in schema public to authenticated;
     grant usage, select on all sequences in schema public to authenticated;
     insert into auth.users(id, email, raw_user_meta_data)
-    values ('11111111-1111-4111-8111-111111111111', 'rls-test@yoflix.invalid', '{"name":"RLS Test"}');
+    values
+      ('11111111-1111-4111-8111-111111111111', 'rls-test@yoflix.invalid', '{"name":"RLS Test"}'),
+      ('22222222-2222-4222-8222-222222222222', 'creator-test@yoflix.invalid', '{"name":"Creator Test"}'),
+      ('33333333-3333-4333-8333-333333333333', 'advertiser-test@yoflix.invalid', '{"name":"Advertiser Test"}');
+    insert into public.user_roles(profile_id, role_id)
+    select '22222222-2222-4222-8222-222222222222', id from public.roles where name='creator';
+    insert into public.user_roles(profile_id, role_id)
+    select '33333333-3333-4333-8333-333333333333', id from public.roles where name='advertiser';
     insert into public.titles(slug, title, content_type, status)
     values
       ('rls-public-title', 'RLS public title', 'movie', 'published'),
@@ -124,6 +136,36 @@ try {
   )
   if (ownWatchlist.rows[0].count !== 1) throw new Error('Own watchlist insert failed')
   await database.exec('reset role')
+
+  await database.exec(`
+    set role authenticated;
+    set request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222';
+  `)
+  const creatorRole = await database.query('select public.is_content_partner() as allowed')
+  if (creatorRole.rows[0].allowed !== true) throw new Error('Creator role was not accepted for content submission')
+  await database.query(
+    `insert into public.titles(slug, title, content_type, status, owner_id)
+     values('creator-owned-title', 'Creator-owned title', 'movie', 'pending', auth.uid())`,
+  )
+  await database.exec(`
+    reset role;
+    set role authenticated;
+    set request.jwt.claim.sub = '33333333-3333-4333-8333-333333333333';
+  `)
+  const advertiserRole = await database.query('select public.is_content_partner() as allowed')
+  if (advertiserRole.rows[0].allowed !== false) throw new Error('Advertiser role was granted content upload access')
+  let advertiserSubmissionBlocked = false
+  try {
+    await database.query(
+      `insert into public.titles(slug, title, content_type, status, owner_id)
+       values('advertiser-owned-title', 'Advertiser-owned title', 'movie', 'pending', auth.uid())`,
+    )
+  } catch {
+    advertiserSubmissionBlocked = true
+  }
+  await database.exec('reset role')
+  if (!advertiserSubmissionBlocked) throw new Error('Advertiser role could submit a title')
+  console.log('Creator upload checks passed: creator allowed, advertiser denied')
 
   await database.exec(
     "insert into public.subscription_plans(name,currency,amount,interval,active) values('Validation-only plan','UGX',4999,'month',true)",

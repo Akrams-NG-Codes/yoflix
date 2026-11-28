@@ -9,20 +9,20 @@ YOFLIX is deployed at [yoflix-lemon.vercel.app](https://yoflix-lemon.vercel.app/
 - React, TypeScript, and Vite application with routed responsive pages, PWA support, catalogue browsing, search, details, account, support, creator, and administrator views.
 - No seeded demo catalogue or fabricated user/activity data. Published catalogue surfaces show published Supabase records and an honest empty state when none exist.
 - Supabase authentication, catalogue reads, watchlists, support tickets, account export/deletion workflows, and protected admin/partner actions.
-- Five production database migrations, including RLS, storage policies, roles, payment idempotency foundations, and admin artwork permissions.
+- Seven production database migrations, including RLS, storage policies, roles, payment idempotency foundations, and admin/creator artwork permissions.
 - Five active Supabase Edge Functions: `payment-webhook`, `cloudflare-sign`, `cloudflare-upload`, `account-export`, and `admin-action`.
 - Vercel Production has the YOFLIX Supabase URL and public anon key. The deployed bundle was verified against the intended project.
 - Supabase Auth Site URL and production redirect URLs are configured for `https://yoflix-lemon.vercel.app`.
 - The verified `plusmycode@gmail.com` account has the `admin` role. Admin content management is at `/admin`.
-- Admin upload flow supports draft metadata, artwork upload, Cloudflare Stream upload initiation/status, and server-checked publishing. Browser video upload limit is 200 MB.
+- Admin upload flow supports draft metadata, artwork upload, Cloudflare Stream upload initiation/status, and server-checked publishing. Verified content partners can submit owner-scoped pending titles with artwork and video, and check processing status. Browser video upload limit is 200 MB.
 
 ## Verified checks
 
 - `npm test`: 8 tests passed.
 - `npm run lint`: passed.
 - `npm run build`: passed; Vite reports main and HLS chunks above its 500 kB advisory threshold.
-- `npm run supabase:validate`: all five migrations and seed replayed; RLS enabled on all 81 public tables; profile isolation, published-only catalogue, role guard, watchlist, and payment idempotency checks passed.
-- Remote migration history matches all five local migrations; all five Edge Functions report `ACTIVE`.
+- `npm run supabase:validate`: all seven migrations and seed replayed; RLS enabled on all 81 public tables; profile isolation, published-only catalogue, role guard, watchlist, and payment idempotency checks passed.
+- Remote migration history matches all seven local migrations; all five Edge Functions are deployed.
 - Production title inventory is empty. No content was added on the owner's behalf.
 
 ## Remaining before a real production launch
@@ -30,7 +30,7 @@ YOFLIX is deployed at [yoflix-lemon.vercel.app](https://yoflix-lemon.vercel.app/
 ### External account configuration
 
 - **Google OAuth:** the YOFLIX Supabase provider page still showed Google as `DISABLED` when last checked. Add the Google OAuth Web client ID and secret in Supabase Authentication → Sign In / Providers → Google, enable and save the provider, and register the Supabase callback URL in Google Cloud. Do not put the client secret in Vercel or frontend code.
-- **Cloudflare Stream:** `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_STREAM_TOKEN` are not configured in Supabase Edge Function secrets. Video ingestion, upload, processing, and playback therefore need provider setup and real-account verification.
+- **Cloudflare Stream:** `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_STREAM_TOKEN` are not configured in Supabase Edge Function secrets. The upload workflow is deployed, but video ingestion, processing, and playback still need provider setup and real-account verification.
 - **Payments:** `PAYMENT_WEBHOOK_SECRET` is not configured. Payment providers, checkout initiation, signatures, reconciliation, refunds, and ticket/gift-card entitlement flows require selected providers and end-to-end testing.
 - Email delivery/OAuth consent settings, SMS/push, live ingest/EPG, ads, DRM, monitoring, and backup/restore require chosen services and production configuration.
 
