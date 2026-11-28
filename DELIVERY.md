@@ -1,40 +1,44 @@
-# YOFLIX Delivery Report
+# YOFLIX Delivery Status
 
-## Implemented
-- Responsive routed interfaces for catalogue, accounts, creator/admin portals, support, pricing, live TV, events, and legal pages.
-- Catalogue, search, collection, title detail, series, event, and live views use published Supabase records only. Placeholder artwork, invented titles, sample account activity, and sample dashboard metrics have been removed. Empty and unavailable states are shown until original content is published.
-- Supabase client integration for authentication, catalogue reads, watch progress, watchlists, support tickets, account export, and deletion requests.
-- Four PostgreSQL migrations covering the application schema, feature modules, RLS policies, storage, account and entitlement functions, and hardened payment-event processing.
-- Edge Functions for HMAC-verified payment webhooks, entitlement-checked Cloudflare playback signing, account export, and privileged admin actions.
-- Admin content dashboard at `/admin`, with role-checked title creation, artwork upload, Cloudflare Stream video upload initiation, processing-status checks, and server-verified publishing.
-- PWA configuration, HLS player loading, and provider configuration templates.
-- Local validation script applying all migrations and seed data to embedded PostgreSQL and checking RLS isolation, role escalation prevention, and payment idempotency.
+## Current status
 
-## Verification completed locally
-- `npm test`: 4 tests passed, including a navigation and search-control interaction check.
+YOFLIX is deployed at [yoflix-lemon.vercel.app](https://yoflix-lemon.vercel.app/) and connected to its production Supabase project. This is a functional, deployed foundation—not a fully launched commercial streaming service. Completion depends on licensed content, third-party accounts and credentials, product decisions, and production acceptance testing that cannot be fabricated or substituted with demo data.
+
+## Implemented and deployed
+
+- React, TypeScript, and Vite application with routed responsive pages, PWA support, catalogue browsing, search, details, account, support, creator, and administrator views.
+- No seeded demo catalogue or fabricated user/activity data. Published catalogue surfaces show published Supabase records and an honest empty state when none exist.
+- Supabase authentication, catalogue reads, watchlists, support tickets, account export/deletion workflows, and protected admin/partner actions.
+- Five production database migrations, including RLS, storage policies, roles, payment idempotency foundations, and admin artwork permissions.
+- Five active Supabase Edge Functions: `payment-webhook`, `cloudflare-sign`, `cloudflare-upload`, `account-export`, and `admin-action`.
+- Vercel Production has the YOFLIX Supabase URL and public anon key. The deployed bundle was verified against the intended project.
+- Supabase Auth Site URL and production redirect URLs are configured for `https://yoflix-lemon.vercel.app`.
+- The verified `plusmycode@gmail.com` account has the `admin` role. Admin content management is at `/admin`.
+- Admin upload flow supports draft metadata, artwork upload, Cloudflare Stream upload initiation/status, and server-checked publishing. Browser video upload limit is 200 MB.
+
+## Verified checks
+
+- `npm test`: 8 tests passed.
 - `npm run lint`: passed.
-- `npm run build`: passed and generated PWA assets. Vite reports that the main and HLS chunks exceed its 500 kB advisory threshold.
-- `npm run supabase:validate`: all four migrations and seed data applied; RLS is enabled on all 81 public tables; policy and payment checks passed.
-- Supabase Auth endpoint responds, and the local Vite application serves with its local Supabase project configuration.
+- `npm run build`: passed; Vite reports main and HLS chunks above its 500 kB advisory threshold.
+- `npm run supabase:validate`: all five migrations and seed replayed; RLS enabled on all 81 public tables; profile isolation, published-only catalogue, role guard, watchlist, and payment idempotency checks passed.
+- Remote migration history matches all five local migrations; all five Edge Functions report `ACTIVE`.
+- Production title inventory is empty. No content was added on the owner's behalf.
 
-These are local checks only. Embedded PostgreSQL validation is not a substitute for testing against the live Supabase project.
+## Remaining before a real production launch
 
-## Not yet deployed or production-ready
-- The configured remote Supabase project does not yet expose the application database schema. Migrations and Edge Functions still need deployment using an authenticated Supabase CLI session and database credentials. The public anon key alone cannot deploy them.
-- Admin upload requires a deployed schema including migration `202611280005_admin_content_upload.sql`, an assigned admin/super-admin role, deployed `cloudflare-upload` function, and configured Cloudflare Stream credentials. Video uploads are currently limited to 200 MB per file.
-- Local Supabase stack validation with the actual Supabase services is blocked until Docker or Podman is available.
-- Supabase production auth providers, redirect URLs, and server-only secrets must be configured and tested.
-- Payment initiation and webhook adapters still need integration with the selected Mobile Money, Airtel Money, and card providers. The generic verified-event flow does not yet grant event-ticket or gift-card entitlements.
-- Cloudflare Stream ingestion, encoding callbacks, real media assets, signed playback, and any DRM provider remain to be configured and tested.
-- Real-time watch-party sync, live ingest and EPG feeds, email/SMS/push delivery, advertising, subscription reconciliation, refunds, payouts, and creator operations need their external services and production data.
-- Creator submissions can create a pending title record, but artwork/video upload and review publishing are not implemented. No sample titles are seeded.
-- Production security, accessibility, performance, browser compatibility, backup/restore, monitoring, legal, licensing, and load reviews remain outstanding.
+### External account configuration
 
-## Security boundaries
-- Privileged provider secrets must remain server-side and must not be added to frontend `VITE_` variables.
-- Client checkout must not be treated as proof of payment; entitlements require a verified server-side provider event.
-- Admin and partner actions require server-side authorization, not just hidden navigation.
-- DRM and anti-piracy protections depend on provider-backed configuration and have inherent limitations.
+- **Google OAuth:** the YOFLIX Supabase provider page still showed Google as `DISABLED` when last checked. Add the Google OAuth Web client ID and secret in Supabase Authentication → Sign In / Providers → Google, enable and save the provider, and register the Supabase callback URL in Google Cloud. Do not put the client secret in Vercel or frontend code.
+- **Cloudflare Stream:** `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_STREAM_TOKEN` are not configured in Supabase Edge Function secrets. Video ingestion, upload, processing, and playback therefore need provider setup and real-account verification.
+- **Payments:** `PAYMENT_WEBHOOK_SECRET` is not configured. Payment providers, checkout initiation, signatures, reconciliation, refunds, and ticket/gift-card entitlement flows require selected providers and end-to-end testing.
+- Email delivery/OAuth consent settings, SMS/push, live ingest/EPG, ads, DRM, monitoring, and backup/restore require chosen services and production configuration.
 
-## Launch requirements
-Deploy and verify the migrations and Edge Functions against the target Supabase project; configure auth and server-side provider secrets; integrate and test merchant, media, messaging, and live services; load licensed content; finalize legal policies; configure monitoring and backups; and complete production security, accessibility, compatibility, and load testing.
+### Content and acceptance
+
+- Add only content the owner is authorized to distribute, then verify artwork, processing, publication, catalogue visibility, playback, and rights metadata.
+- Test signup, confirmation, password recovery, Google OAuth after enablement, admin upload/publish, account privacy flows, playback, and failure cases against production.
+- Complete accessibility, browser/device compatibility, performance/load, security, incident response, backup/restore, legal/privacy, licensing, and operational reviews.
+- Configure and verify Vercel Preview variables separately if Preview deployments should connect to a non-production Supabase project. Production credentials must not be copied into untrusted previews.
+
+Until these external dependencies and acceptance checks are complete, the project should not be described as 100% complete or commercially production-ready.
