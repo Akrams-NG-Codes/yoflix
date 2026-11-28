@@ -22,7 +22,7 @@ YOFLIX is deployed at [yoflix-lemon.vercel.app](https://yoflix-lemon.vercel.app/
 - `npm test`: 8 tests passed.
 - `npm run lint`: passed.
 - `npm run build`: passed; Vite reports main and HLS chunks above its 500 kB advisory threshold.
-- `npm run supabase:validate`: all eight migrations and seed replayed; RLS enabled on all 81 public tables; private video bucket limits, creator role isolation, published-only catalogue, profile isolation, watchlist, and payment idempotency checks passed.
+- `npm run supabase:validate`: the production baseline of eight migrations and seed replayed; RLS enabled on all 81 public tables; private video bucket limits, creator role isolation, published-only catalogue, profile isolation, watchlist, and payment idempotency checks passed.
 - Remote migration history matches all eight local migrations; six Edge Functions are deployed.
 - Production title inventory is empty. No content was added on the owner's behalf.
 

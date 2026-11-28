@@ -5,7 +5,7 @@ Project reference: `ljiajddjqhpffjgvvzsz`
 
 ## Current deployed state
 
-- All eight migrations (`202611280001` through `202611280008`) are applied to the production database.
+- Migrations `202611280001` through `202611280008` are applied to the production database. Local migration `202611280009` adds the public maintenance-status check required by the admin maintenance gate; it must be validated and applied before that gate works in production.
 - The six Edge Functions `payment-webhook`, `cloudflare-sign`, `cloudflare-upload`, `video-storage`, `account-export`, and `admin-action` are active.
 - Supabase Auth Site URL is `https://yoflix-lemon.vercel.app`, with production `/auth` and `/verify-email` redirects allowed.
 - The verified `plusmycode@gmail.com` user has the `admin` role. Sign in and open `/admin` to manage content.

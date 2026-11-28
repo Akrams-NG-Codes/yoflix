@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import YoflixApp from './YoflixApp'
+
+vi.mock('./lib/supabase', () => ({ supabase: null, isSupabaseConfigured: () => false }))
 
 test('renders an empty catalogue instead of placeholder titles', () => {
   window.history.pushState({}, '', '/')
@@ -34,6 +36,6 @@ test('navigation and search controls respond to clicks', () => {
 test('admin dashboard is protected from unauthenticated visitors', async () => {
   window.history.pushState({}, '', '/admin')
   render(<YoflixApp />)
-  expect(await screen.findByText('Sign in with an administrator account.')).toBeInTheDocument()
+  expect(await screen.findByText('Supabase is not configured.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth')
 })

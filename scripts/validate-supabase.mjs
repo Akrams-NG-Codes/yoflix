@@ -85,6 +85,12 @@ try {
   }
   console.log('Private video storage checks passed: 50 MiB cap, MP4/WebM only')
 
+  await database.exec('set role anon')
+  const maintenanceStatus = await database.query('select public.is_maintenance_enabled() as enabled')
+  await database.exec('reset role')
+  if (maintenanceStatus.rows[0].enabled !== false) throw new Error('Public maintenance status endpoint should report disabled by default')
+  console.log('Maintenance status check passed: public endpoint exposes only its disabled/enabled state')
+
   const seed = await readFile(resolve(root, 'supabase', 'seed.sql'), 'utf8')
   await database.exec(seed)
   console.log('Seed data applied')
