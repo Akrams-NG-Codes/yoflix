@@ -25,8 +25,10 @@ Run `npm run supabase:validate` to replay the SQL locally in embedded PostgreSQL
 
 ## Configure Auth
 In Supabase Dashboard, enable email confirmation, Google OAuth if required, and add production redirect URLs:
-- `https://your-domain.com/auth`
-- `https://your-domain.com/verify-email`
+- `https://your-vercel-domain.vercel.app/auth`
+- `https://your-vercel-domain.vercel.app/verify-email`
+
+Set the Supabase Auth Site URL to the production Vercel domain. Add the production domain and any Vercel preview domains you need to the redirect URL allow list. The frontend sets OAuth and verification redirect URLs to the current deployment origin.
 
 ## Configure Edge Function secrets
 Use Supabase Dashboard or `npx supabase secrets set` after authenticating the CLI:
