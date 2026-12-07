@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://yoflix-lemon.vercel.app/</loc>
+  </url>
+  <url>
+    <loc>https://yoflix-lemon.vercel.app/browse/movies</loc>
+  </url>
+  <url>
+    <loc>https://yoflix-lemon.vercel.app/browse/series</loc>
+  </url>
+  <url>
+    <loc>https://yoflix-lemon.vercel.app/browse/african</loc>
+  </url>
+  <url>
+    <loc>https://yoflix-lemon.vercel.app/browse/uganda</loc>
+  </url>
+  <url>
+    <loc>https://yoflix-lemon.vercel.app/genres</loc>
+  </url>
+  <url>
+    <loc>https://yoflix-lemon.vercel.app/live</loc>
+  </url>
+</urlset>
